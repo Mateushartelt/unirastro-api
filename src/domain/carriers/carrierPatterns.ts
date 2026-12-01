@@ -13,5 +13,11 @@ import type { CarrierPattern } from './CarrierDetector';
 
 export const CARRIER_PATTERNS: readonly CarrierPattern[] = [
   { carrier: 'Total Express', pattern: /^TE\d{12}$/, hint: 'Prefixo TE + 12 dígitos' },
-  { carrier: 'Shopee Xpress', pattern: /^BR\d{12}[A-Z]$/, hint: 'BR + 12 dígitos + letra' },
+  // Dois formatos reais: o curto (BR262730058243Y) e o longo, com o sufixo SPX de 13
+  // caracteres (BR266520255940JSPXLM13388831).
+  {
+    carrier: 'Shopee Xpress',
+    pattern: /^BR\d{12}[A-Z](SPX[A-Z]{2}\d{8})?$/,
+    hint: 'BR + 12 dígitos + letra (às vezes + SPX…)',
+  },
 ];

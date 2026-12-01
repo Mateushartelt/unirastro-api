@@ -27,6 +27,14 @@ describe('RF01 · identificacao da transportadora pelo codigo', () => {
     assert.equal(detector.detect('TE123456789012'), 'Total Express');
   });
 
+  test('Shopee Xpress aceita o formato curto e o longo, com sufixo SPX', () => {
+    assert.equal(detector.detect('BR262730058243Y'), 'Shopee Xpress');
+    assert.equal(detector.detect('BR266520255940JSPXLM13388831'), 'Shopee Xpress');
+    assert.equal(detector.detect('br266520255940jspxlm13388831'), 'Shopee Xpress');
+    assert.equal(detector.detect('BR266520255940JSPXLM1338'), null);
+    assert.equal(detector.detect('BR266520255940JXYZLM13388831'), null);
+  });
+
   test('normaliza espacos e minusculas antes de detectar', () => {
     assert.equal(detector.detect('  br123456789012a '), 'Shopee Xpress');
   });
