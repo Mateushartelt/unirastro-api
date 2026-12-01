@@ -27,71 +27,71 @@ beforeEach(() => {
 after(() => rmSync(tempDir, { recursive: true, force: true }));
 
 /** Abre o arquivo, executa o trabalho e fecha a conexao, como um processo que encerra. */
-function withRepository<T>(work: (repo: SqliteOrderRepository) => T): T {
+async function withRepository<T>(work: (repo: SqliteOrderRepository) => Promise<T>): Promise<T> {
   const db = openDatabase(dbFile);
   try {
-    return work(new SqliteOrderRepository(db));
+    return await work(new SqliteOrderRepository(db));
   } finally {
     db.close();
   }
 }
 
 describe('SqliteOrderRepository (banco real)', () => {
-  test('encomenda gravada continua no banco depois de reabrir a conexao', () => {
+  test('encomenda gravada continua no banco depois de reabrir a conexao', async () => {
     const order = makeOrder({ code: 'AB123456789BR' });
-    withRepository((repo) => repo.add(order));
+    await withRepository(async (repo) => repo.add(order));
 
-    const loaded = withRepository((repo) => repo.findByCode('tenant-teste', 'AB123456789BR'));
+    const loaded = await withRepository(async (repo) => repo.findByCode('tenant-teste', 'AB123456789BR'));
     assert.deepEqual(loaded, order);
   });
 
-  test('atualizacao de status e linha do tempo e persistida', () => {
+  test('atualizacao de status e linha do tempo e persistida', async () => {
     const order = makeOrder();
-    withRepository((repo) => repo.add(order));
+    await withRepository(async (repo) => repo.add(order));
 
     const updated = {
       ...order,
       status: 'Saiu p/ entrega' as const,
       timeline: [event('Saiu para entrega', 'Curitiba, PR'), ...order.timeline],
     };
-    withRepository((repo) => repo.update(updated));
+    await withRepository(async (repo) => repo.update(updated));
 
-    const loaded = withRepository((repo) => repo.findByCode(order.tenantId, order.code));
+    const loaded = await withRepository(async (repo) => repo.findByCode(order.tenantId, order.code));
     assert.equal(loaded?.status, 'Saiu p/ entrega');
     assert.equal(loaded?.timeline.length, 2);
   });
 
-  test('listagem isola empresas e traz os cadastros mais novos primeiro', () => {
-    withRepository((repo) => {
-      repo.add(makeOrder({ code: 'AA000000001BR' }));
-      repo.add(makeOrder({ code: 'AA000000002BR' }));
-      repo.add(makeOrder({ code: 'AA000000003BR', tenantId: 'outra-empresa' }));
+  test('listagem isola empresas e traz os cadastros mais novos primeiro', async () => {
+    await withRepository(async (repo) => {
+      await repo.add(makeOrder({ code: 'AA000000001BR' }));
+      await repo.add(makeOrder({ code: 'AA000000002BR' }));
+      await repo.add(makeOrder({ code: 'AA000000003BR', tenantId: 'outra-empresa' }));
     });
 
-    const codes = withRepository((repo) => repo.listByTenant('tenant-teste').map((o) => o.code));
+    const codes = await withRepository(async (repo) => (await repo.listByTenant('tenant-teste')).map((o) => o.code));
     assert.deepEqual(codes, ['AA000000002BR', 'AA000000001BR']);
-    assert.equal(withRepository((repo) => repo.findByCode('outra-empresa', 'AA000000001BR')), null);
+    assert.equal(await withRepository(async (repo) => repo.findByCode('outra-empresa', 'AA000000001BR')), null);
   });
 
-  test('apagar remove so a encomenda da empresa certa e libera o codigo', () => {
-    withRepository((repo) => {
-      repo.add(makeOrder());
-      repo.add(makeOrder({ tenantId: 'outra-empresa' }));
+  test('apagar remove so a encomenda da empresa certa e libera o codigo', async () => {
+    await withRepository(async (repo) => {
+      await repo.add(makeOrder());
+      await repo.add(makeOrder({ tenantId: 'outra-empresa' }));
     });
 
-    assert.equal(withRepository((repo) => repo.remove('tenant-teste', 'AB123456789BR')), true);
-    assert.equal(withRepository((repo) => repo.remove('tenant-teste', 'AB123456789BR')), false);
-    assert.equal(withRepository((repo) => repo.findByCode('tenant-teste', 'AB123456789BR')), null);
-    assert.ok(withRepository((repo) => repo.findByCode('outra-empresa', 'AB123456789BR')));
+    assert.equal(await withRepository(async (repo) => repo.remove('tenant-teste', 'AB123456789BR')), true);
+    assert.equal(await withRepository(async (repo) => repo.remove('tenant-teste', 'AB123456789BR')), false);
+    assert.equal(await withRepository(async (repo) => repo.findByCode('tenant-teste', 'AB123456789BR')), null);
+    assert.ok(await withRepository(async (repo) => repo.findByCode('outra-empresa', 'AB123456789BR')));
 
-    withRepository((repo) => repo.add(makeOrder()));
-    assert.ok(withRepository((repo) => repo.findByCode('tenant-teste', 'AB123456789BR')));
+    await withRepository(async (repo) => repo.add(makeOrder()));
+    assert.ok(await withRepository(async (repo) => repo.findByCode('tenant-teste', 'AB123456789BR')));
   });
 
-  test('o banco recusa o mesmo codigo duas vezes na mesma empresa', () => {
-    withRepository((repo) => {
-      repo.add(makeOrder());
-      assert.throws(() => repo.add(makeOrder()), /UNIQUE constraint failed/);
+  test('o banco recusa o mesmo codigo duas vezes na mesma empresa', async () => {
+    await withRepository(async (repo) => {
+      await repo.add(makeOrder());
+      await assert.rejects(repo.add(makeOrder()), /UNIQUE constraint failed/);
     });
   });
 });

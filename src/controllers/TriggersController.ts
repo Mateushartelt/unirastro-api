@@ -11,11 +11,11 @@ export class TriggersController {
     this.triggers = triggers;
   }
 
-  list = (_req: Request, res: Response) => {
-    send(res, this.triggers.list());
+  list = async (_req: Request, res: Response) => {
+    send(res, await this.triggers.list());
   };
 
-  toggle = (req: Request<{ id: string }>, res: Response) => {
-    send(res, this.triggers.toggle(req.params.id));
+  toggle = async (req: Request<{ id: string }>, res: Response) => {
+    send(res, await this.triggers.toggle(req.params.id));
   };
 }

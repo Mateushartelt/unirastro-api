@@ -24,33 +24,37 @@ export class SqliteOrderRepository implements IOrderRepository {
   }
 
   /** Cadastros novos primeiro, como a lista exibe. */
-  listByTenant(tenantId: string): Order[] {
+  async listByTenant(tenantId: string): Promise<Order[]> {
     const rows = this.db
       .prepare('SELECT data FROM orders WHERE tenant_id = ? ORDER BY position DESC')
       .all(tenantId) as unknown as OrderRow[];
     return rows.map(toOrder);
   }
 
-  findByCode(tenantId: string, code: string): Order | null {
+  async findByCode(tenantId: string, code: string): Promise<Order | null> {
     const row = this.db
       .prepare('SELECT data FROM orders WHERE tenant_id = ? AND code = ?')
       .get(tenantId, code) as unknown as OrderRow | undefined;
     return row ? toOrder(row) : null;
   }
 
-  add(order: Order): void {
+  async add(order: Order): Promise<void> {
+    this.insert(order);
+  }
+
+  private insert(order: Order): void {
     this.db
       .prepare('INSERT INTO orders (tenant_id, code, status, data) VALUES (?, ?, ?, ?)')
       .run(order.tenantId, order.code, order.status, JSON.stringify(order));
   }
 
-  update(order: Order): void {
+  async update(order: Order): Promise<void> {
     this.db
       .prepare('UPDATE orders SET status = ?, data = ? WHERE tenant_id = ? AND code = ?')
       .run(order.status, JSON.stringify(order), order.tenantId, order.code);
   }
 
-  remove(tenantId: string, code: string): boolean {
+  async remove(tenantId: string, code: string): Promise<boolean> {
     const result = this.db
       .prepare('DELETE FROM orders WHERE tenant_id = ? AND code = ?')
       .run(tenantId, code);
@@ -64,7 +68,7 @@ export class SqliteOrderRepository implements IOrderRepository {
 
   /** Insere de tras para frente para que o primeiro item do seed fique no topo da lista. */
   private seed(orders: readonly Order[]): void {
-    [...orders].reverse().forEach((order) => this.add(order));
+    [...orders].reverse().forEach((order) => this.insert(order));
   }
 }
 

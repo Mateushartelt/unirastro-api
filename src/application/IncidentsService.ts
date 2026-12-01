@@ -37,38 +37,40 @@ export class IncidentsService {
     this.deps = deps;
   }
 
-  list(tenantId: string): Result<Incident[]> {
+  async list(tenantId: string): Promise<Result<Incident[]>> {
     const { orders, systemIncidents, resolutions, triggers, anomalies, notifications } = this.deps;
 
     const now = new Date();
-    const activeTriggers = triggers.list();
+    const [activeTriggers, resolved, tenantOrders, systemList] = await Promise.all([
+      triggers.list(),
+      resolutions.listResolved(tenantId),
+      orders.listByTenant(tenantId),
+      systemIncidents.listByTenant(tenantId),
+    ]);
+    const resolvedIds = new Set(resolved);
     const context = {
       now,
-      isResolved: (id: string) => resolutions.isResolved(tenantId, id),
+      isResolved: (id: string) => resolvedIds.has(id),
       wasNotified: (rule: string) => notifications.wasNotified(rule, activeTriggers),
     };
 
-    const derived = orders
-      .listByTenant(tenantId)
-      .flatMap((order) => [
+    const derived = tenantOrders.flatMap((order) => [
         ...incidentsFromOrder(order, anomalies.detect(order, now), context),
         ...pastIncidentsFromOrder(order, context),
       ]);
 
-    const system = systemIncidents
-      .listByTenant(tenantId)
-      .map((i) => ({ ...i, resolved: context.isResolved(i.id) }));
+    const system = systemList.map((i) => ({ ...i, resolved: context.isResolved(i.id) }));
 
     return success([...derived, ...system].sort(compareIncidents));
   }
 
-  resolve(tenantId: string, id: string): Result<null> {
-    this.deps.resolutions.markResolved(tenantId, id);
+  async resolve(tenantId: string, id: string): Promise<Result<null>> {
+    await this.deps.resolutions.markResolved(tenantId, id);
     return success(null, 'Incidente marcado como resolvido');
   }
 
-  reopen(tenantId: string, id: string): Result<null> {
-    this.deps.resolutions.reopen(tenantId, id);
+  async reopen(tenantId: string, id: string): Promise<Result<null>> {
+    await this.deps.resolutions.reopen(tenantId, id);
     return success(null, 'Incidente reaberto');
   }
 }

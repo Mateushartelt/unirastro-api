@@ -149,9 +149,9 @@ test('gatilho ligado depois avisa na proxima consulta, mesmo sem evento novo', a
   await service.create('t', input);
   assert.deepEqual(published, []);
 
-  const stall = triggers.findById('stall');
+  const stall = await triggers.findById('stall');
   assert.ok(stall);
-  triggers.update({ ...stall, enabled: true });
+  await triggers.update({ ...stall, enabled: true });
   await service.refresh('t', input.code);
 
   assert.deepEqual(published, [['Parada prolongada']]);

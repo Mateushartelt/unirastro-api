@@ -1,7 +1,10 @@
 /**
  * Portas da API: o que os servicos de aplicacao precisam do mundo externo.
  *
- * Os servicos dependem destas interfaces, nunca das classes concretas (DIP). Hoje quem as
+ * Os servicos dependem destas interfaces, nunca das classes concretas (DIP). As portas de dados
+ * devolvem Promise porque a implementacao principal fala com o PostgreSQL pela rede; a versao em
+ * memoria so devolve a Promise ja resolvida.
+ * Hoje quem as
  * implementa sao repositorios em memoria e uma transportadora simulada; trocar por PostgreSQL ou
  * pela API real dos Correios e escrever outra classe e mudar uma linha no composition root.
  *
@@ -14,35 +17,40 @@ import type { Anomaly, Incident, NotificationTrigger, Order, Tenant, User } from
 /* ---------------------------- Repositorios ---------------------------- */
 
 export interface IOrderRepository {
-  listByTenant(tenantId: string): Order[];
-  findByCode(tenantId: string, code: string): Order | null;
-  add(order: Order): void;
-  update(order: Order): void;
+  listByTenant(tenantId: string): Promise<Order[]>;
+  findByCode(tenantId: string, code: string): Promise<Order | null>;
+  add(order: Order): Promise<void>;
+  update(order: Order): Promise<void>;
   /** Apaga a encomenda da empresa. Devolve false quando ela nao existia. */
-  remove(tenantId: string, code: string): boolean;
+  remove(tenantId: string, code: string): Promise<boolean>;
 }
 
 export interface ITriggerRepository {
-  list(): NotificationTrigger[];
-  findById(id: string): NotificationTrigger | null;
-  update(trigger: NotificationTrigger): void;
+  list(): Promise<NotificationTrigger[]>;
+  findById(id: string): Promise<NotificationTrigger | null>;
+  update(trigger: NotificationTrigger): Promise<void>;
 }
 
 /** Incidentes de infraestrutura, os unicos que existem como registro e nao sao derivados. */
 export interface ISystemIncidentRepository {
-  listByTenant(tenantId: string): Incident[];
+  listByTenant(tenantId: string): Promise<Incident[]>;
 }
 
 /** A decisao humana sobre incidentes: quais foram marcados como resolvidos. */
 export interface IIncidentResolutionRepository {
-  isResolved(tenantId: string, id: string): boolean;
-  markResolved(tenantId: string, id: string): void;
-  reopen(tenantId: string, id: string): void;
+  /** Ids dos incidentes da empresa marcados como resolvidos. */
+  listResolved(tenantId: string): Promise<string[]>;
+  markResolved(tenantId: string, id: string): Promise<void>;
+  reopen(tenantId: string, id: string): Promise<void>;
 }
 
 export interface IUserDirectory {
-  findByEmail(email: string): User | null;
-  findTenant(tenantId: string): Tenant | null;
+  /**
+   * O usuario dono destas credenciais, ou null. Conferir a senha e papel do armazenamento:
+   * em memoria compara direto; no banco confere o hash, e a senha nunca fica gravada em texto.
+   */
+  authenticate(email: string, password: string): Promise<User | null>;
+  findTenant(tenantId: string): Promise<Tenant | null>;
 }
 
 /** Contas de demonstracao exibidas na tela de login. */

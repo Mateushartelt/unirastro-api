@@ -15,12 +15,12 @@ export class OrdersController {
     this.orders = orders;
   }
 
-  list = (_req: Request, res: Response) => {
-    send(res, this.orders.list(authOf(res).tenantId));
+  list = async (_req: Request, res: Response) => {
+    send(res, await this.orders.list(authOf(res).tenantId));
   };
 
-  get = (req: Request<{ code: string }>, res: Response) => {
-    send(res, this.orders.get(authOf(res).tenantId, req.params.code));
+  get = async (req: Request<{ code: string }>, res: Response) => {
+    send(res, await this.orders.get(authOf(res).tenantId, req.params.code));
   };
 
   create = async (req: Request, res: Response) => {
@@ -29,12 +29,12 @@ export class OrdersController {
     send(res, await this.orders.create(authOf(res).tenantId, input), 201);
   };
 
-  remove = (req: Request<{ code: string }>, res: Response) => {
-    send(res, this.orders.remove(authOf(res).tenantId, req.params.code));
+  remove = async (req: Request<{ code: string }>, res: Response) => {
+    send(res, await this.orders.remove(authOf(res).tenantId, req.params.code));
   };
 
-  reprocess = (req: Request<{ code: string }>, res: Response) => {
-    send(res, this.orders.reprocess(authOf(res).tenantId, req.params.code));
+  reprocess = async (req: Request<{ code: string }>, res: Response) => {
+    send(res, await this.orders.reprocess(authOf(res).tenantId, req.params.code));
   };
 
   refresh = async (req: Request<{ code: string }>, res: Response) => {

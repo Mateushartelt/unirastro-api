@@ -10,15 +10,15 @@ export class InMemoryTriggerRepository implements ITriggerRepository {
     this.triggers = structuredClone([...seed]);
   }
 
-  list(): NotificationTrigger[] {
+  async list(): Promise<NotificationTrigger[]> {
     return this.triggers;
   }
 
-  findById(id: string): NotificationTrigger | null {
+  async findById(id: string): Promise<NotificationTrigger | null> {
     return this.triggers.find((t) => t.id === id) ?? null;
   }
 
-  update(trigger: NotificationTrigger): void {
+  async update(trigger: NotificationTrigger): Promise<void> {
     this.triggers = this.triggers.map((t) => (t.id === trigger.id ? trigger : t));
   }
 }

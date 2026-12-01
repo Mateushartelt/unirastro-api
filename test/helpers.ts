@@ -14,8 +14,15 @@ export async function startApi(
   alerts?: IAlertPublisher,
   databaseFile?: string,
   carriers?: 'real' | 'simulado',
+  databaseUrl?: string,
 ): Promise<Api> {
-  const app = createBackend({ tokenSecret: 'test-secret', alerts, databaseFile, carriers });
+  const { app, close: closeDatabase } = await createBackend({
+    tokenSecret: 'test-secret',
+    alerts,
+    databaseFile,
+    databaseUrl,
+    carriers,
+  });
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   const { port } = server.address() as AddressInfo;
@@ -39,6 +46,9 @@ export async function startApi(
       const { json } = await call('POST', '/auth/login', { email, password });
       return json.data.token;
     },
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await closeDatabase();
+    },
   };
 }

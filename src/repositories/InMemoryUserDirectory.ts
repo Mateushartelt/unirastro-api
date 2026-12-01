@@ -17,13 +17,14 @@ export class InMemoryUserDirectory implements IUserDirectory, IDemoAccountDirect
     this.tenants = tenants;
   }
 
-  findByEmail(email: string): User | null {
+  async authenticate(email: string, password: string): Promise<User | null> {
     const normalized = email.trim().toLowerCase();
-    return this.users.find((u) => u.email.toLowerCase() === normalized) ?? null;
+    const user = this.users.find((u) => u.email.toLowerCase() === normalized);
+    return user && user.password === password ? user : null;
   }
 
-  findTenant(tenantId: string): Tenant | null {
-    return this.tenants.find((t) => t.id === tenantId) ?? null;
+  async findTenant(tenantId: string): Promise<Tenant | null> {
+    return this.tenantById(tenantId);
   }
 
   listDemoAccounts() {
@@ -31,7 +32,11 @@ export class InMemoryUserDirectory implements IUserDirectory, IDemoAccountDirect
       email: u.email,
       password: u.password,
       role: u.role,
-      tenant: this.findTenant(u.tenantId)?.name ?? 'Empresa',
+      tenant: this.tenantById(u.tenantId)?.name ?? 'Empresa',
     }));
+  }
+
+  private tenantById(tenantId: string): Tenant | null {
+    return this.tenants.find((t) => t.id === tenantId) ?? null;
   }
 }
