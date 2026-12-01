@@ -4,19 +4,32 @@ API do UNIRASTRO, SaaS multi-tenant de rastreamento proativo de encomendas. Aten
 [Aplicação Web](https://github.com/Mateushartelt/unirastro) (React/Vite), que fala com ela por
 REST/JSON.
 
-Node.js 22 + Express 5 + TypeScript + **PostgreSQL 16** (no Docker). Empresas, usuários,
+Node.js 22 + Express 5 + TypeScript + **PostgreSQL 16**, os dois em containers Docker. Empresas, usuários,
 encomendas, linha do tempo, gatilhos e incidentes ficam no banco; fila, cache e worker são a
 próxima etapa.
 
 ## Como rodar
 
-Precisa de Node 22 e Docker.
+**Tudo no Docker (só precisa do Docker):** banco e API sobem juntos, com a versão do Node
+fixada na imagem.
+
+```bash
+npm run docker:up     # gera a imagem da API e sobe banco + API em http://localhost:3333/api
+npm run docker:logs   # log da API: as chamadas à Shopee aparecem aqui
+npm run docker:down   # para tudo (os dados ficam no volume)
+```
+
+**Para desenvolver (Node 22 + Docker):** só o banco no Docker e a API na máquina, recarregando
+a cada mudança no código.
 
 ```bash
 npm install
-npm run db:up      # sobe o PostgreSQL no Docker e espera ele ficar pronto
+npm run db:up      # sobe só o PostgreSQL no Docker
 npm run dev        # http://localhost:3333/api (porta em API_PORT)
 ```
+
+Os dois jeitos usam a porta 3333: rode um ou outro. Para subir o container da API em outra
+porta do computador, use `API_HOST_PORT=3334 npm run docker:up`.
 
 Na primeira execução a API cria as tabelas (`db/schema.sql`) e grava as empresas, os usuários
 (senha em hash) e os gatilhos. Se o PostgreSQL não estiver no ar, ela para com uma mensagem
@@ -42,6 +55,19 @@ npm run arch       # falha se algum import furar as camadas do C3
 | `DATABASE_URL` | `postgres://unirastro:unirastro@localhost:5432/unirastro` | conexão com o PostgreSQL do `docker-compose.yml` |
 | `CARRIER_GATEWAY` | `real` | `real` rastreia os códigos cadastrados na transportadora de verdade; `simulado` usa só a transportadora simulada |
 
+## Docker
+
+O `docker-compose.yml` tem dois serviços, os containers do C2:
+
+| Serviço | Imagem | Porta | O que faz |
+| --- | --- | --- | --- |
+| `postgres` | `postgres:16.4-alpine` | 5432 | o banco, com os dados no volume `unirastro-pgdata` |
+| `api` | gerada pelo [`Dockerfile`](Dockerfile) (`node:22.23.2-alpine`) | 3333 | a API; só sobe depois que o banco está saudável |
+
+Dentro da rede do Docker a API acha o banco pelo nome do serviço (`postgres:5432`), não por
+`localhost`. A imagem da API leva só o código e as dependências (`.dockerignore` deixa de fora
+`node_modules`, `data/`, testes e `.git`) e roda sem usuário root.
+
 ## Banco de dados
 
 PostgreSQL 16 no Docker (`docker-compose.yml`), com os dados num volume: parar o container não
@@ -60,7 +86,7 @@ inicialização (todo comando é `IF NOT EXISTS`).
 
 ```bash
 npm run db:psql            # abre o psql no container (ex.: \dt, SELECT * FROM orders;)
-npm run db:down            # para o container
+npm run db:down            # para só o container do banco
 npm run db:migrar-sqlite   # copia as encomendas do SQLite antigo (data/unirastro.db) para o PostgreSQL
 ```
 
