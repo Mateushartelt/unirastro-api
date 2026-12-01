@@ -1,0 +1,8 @@
+# Fora da imagem: o que e da maquina local ou so serve para desenvolver.
+node_modules
+data
+.git
+.claude
+test
+*.log
+.env
