@@ -12,15 +12,15 @@ export class IncidentsController {
     this.incidents = incidents;
   }
 
-  list = (_req: Request, res: Response) => {
-    send(res, this.incidents.list(authOf(res).tenantId));
+  list = async (_req: Request, res: Response) => {
+    send(res, await this.incidents.list(authOf(res).tenantId));
   };
 
-  resolve = (req: Request<{ id: string }>, res: Response) => {
-    send(res, this.incidents.resolve(authOf(res).tenantId, req.params.id));
+  resolve = async (req: Request<{ id: string }>, res: Response) => {
+    send(res, await this.incidents.resolve(authOf(res).tenantId, req.params.id));
   };
 
-  reopen = (req: Request<{ id: string }>, res: Response) => {
-    send(res, this.incidents.reopen(authOf(res).tenantId, req.params.id));
+  reopen = async (req: Request<{ id: string }>, res: Response) => {
+    send(res, await this.incidents.reopen(authOf(res).tenantId, req.params.id));
   };
 }

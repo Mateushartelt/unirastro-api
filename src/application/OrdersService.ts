@@ -50,12 +50,13 @@ export class OrdersService {
     this.deps = deps;
   }
 
-  list(tenantId: string): Result<OrderWithAnomalies[]> {
-    return success(this.deps.orders.listByTenant(tenantId).map((o) => this.enrich(o)));
+  async list(tenantId: string): Promise<Result<OrderWithAnomalies[]>> {
+    const orders = await this.deps.orders.listByTenant(tenantId);
+    return success(orders.map((o) => this.enrich(o)));
   }
 
-  get(tenantId: string, code: string): Result<OrderWithAnomalies> {
-    const order = this.deps.orders.findByCode(tenantId, code);
+  async get(tenantId: string, code: string): Promise<Result<OrderWithAnomalies>> {
+    const order = await this.deps.orders.findByCode(tenantId, code);
     if (!order) return this.notFound(code);
     return success(this.enrich(order));
   }
@@ -67,7 +68,7 @@ export class OrdersService {
     // 1. detectarTransportadora(codigo) + validacao
     const clean = normalizeNewOrder(input);
     const carrier = carriers.detect(clean.code);
-    const isDuplicate = orders.findByCode(tenantId, clean.code) !== null;
+    const isDuplicate = (await orders.findByCode(tenantId, clean.code)) !== null;
 
     const error = validateNewOrder(clean, carrier, isDuplicate);
     if (error || !carrier) {
@@ -83,10 +84,10 @@ export class OrdersService {
 
     // 3. avaliarAnomalias(eventos): cada AnomalyRule e uma estrategia (Strategy)
     // 5. opt [anomalia detectada]: publicarAlerta(encomenda), lembrando o que ja foi avisado
-    order = this.publishNewAlerts(order);
+    order = await this.publishNewAlerts(order);
 
     // 4. salvar(encomenda)
-    orders.add(order);
+    await orders.add(order);
 
     return success(this.enrich(order), createdMessage(carrier, first, order.pastAnomalies?.length ?? 0));
   }
@@ -95,8 +96,8 @@ export class OrdersService {
    * Apaga uma encomenda da empresa: para de rastrear e some da lista. Os incidentes dela somem
    * junto, porque sao derivados das encomendas.
    */
-  remove(tenantId: string, code: string): Result<{ code: string }> {
-    if (!this.deps.orders.remove(tenantId, code)) return this.notFound(code);
+  async remove(tenantId: string, code: string): Promise<Result<{ code: string }>> {
+    if (!(await this.deps.orders.remove(tenantId, code))) return this.notFound(code);
     return success({ code }, `Encomenda ${code} apagada.`);
   }
 
@@ -104,13 +105,13 @@ export class OrdersService {
    * Reprocessa o historico como se a encomenda fosse monitorada desde o primeiro evento e
    * guarda as anomalias encontradas, que viram incidentes historicos na central.
    */
-  reprocess(tenantId: string, code: string): Result<OrderWithAnomalies> {
-    const order = this.deps.orders.findByCode(tenantId, code);
+  async reprocess(tenantId: string, code: string): Promise<Result<OrderWithAnomalies>> {
+    const order = await this.deps.orders.findByCode(tenantId, code);
     if (!order) return this.notFound(code);
 
     const pastAnomalies = replayHistory(order, this.deps.anomalies);
     const updated = { ...order, pastAnomalies };
-    this.deps.orders.update(updated);
+    await this.deps.orders.update(updated);
 
     const n = pastAnomalies.length;
     const message =
@@ -124,7 +125,7 @@ export class OrdersService {
   async refresh(tenantId: string, code: string): Promise<Result<OrderWithAnomalies>> {
     const { orders, workers } = this.deps;
 
-    const order = orders.findByCode(tenantId, code);
+    const order = await orders.findByCode(tenantId, code);
     if (!order) return this.notFound(code);
 
     workers.recordSync(new Date());
@@ -139,8 +140,8 @@ export class OrdersService {
     // Mesmo sem evento novo uma anomalia pode surgir: a parada prolongada nasce do tempo
     // passando. Por isso o alerta e avaliado em toda consulta, nao so quando ha movimentacao.
     const update = tracked.data;
-    const updated = this.publishNewAlerts(this.applyUpdate(order, update));
-    if (updated !== order) orders.update(updated);
+    const updated = await this.publishNewAlerts(this.applyUpdate(order, update));
+    if (updated !== order) await orders.update(updated);
 
     const message =
       update && update.events.length > 0
@@ -181,12 +182,12 @@ export class OrdersService {
    * anomalia com gatilho desligado fica de fora, para avisar se o gatilho for ligado depois.
    * Devolve o mesmo objeto quando nada mudou.
    */
-  private publishNewAlerts(order: Order): Order {
+  private async publishNewAlerts(order: Order): Promise<Order> {
     const anomalies = this.deps.anomalies.detect(order);
     const current = new Set(anomalies.map((a) => a.rule));
     const already = (order.alertedRules ?? []).filter((rule) => current.has(rule));
 
-    const triggers = this.deps.triggers.list();
+    const triggers = await this.deps.triggers.list();
     const fresh = anomalies.filter(
       (a) => !already.includes(a.rule) && this.deps.notifications.wasNotified(a.rule, triggers),
     );

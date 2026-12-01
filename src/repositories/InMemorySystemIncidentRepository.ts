@@ -10,7 +10,7 @@ export class InMemorySystemIncidentRepository implements ISystemIncidentReposito
     this.incidents = structuredClone([...seed]);
   }
 
-  listByTenant(tenantId: string): Incident[] {
+  async listByTenant(tenantId: string): Promise<Incident[]> {
     return this.incidents.filter((i) => i.tenantId === tenantId);
   }
 }

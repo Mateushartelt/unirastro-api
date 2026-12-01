@@ -17,9 +17,9 @@ export class AuthController {
     this.demoAccounts = demoAccounts;
   }
 
-  login = (req: Request, res: Response) => {
+  login = async (req: Request, res: Response) => {
     const { email, password } = req.body ?? {};
-    const result = this.auth.login(String(email ?? ''), String(password ?? ''));
+    const result = await this.auth.login(String(email ?? ''), String(password ?? ''));
 
     if (!result.ok) return send(res, result);
 

@@ -14,26 +14,26 @@ export class InMemoryOrderRepository implements IOrderRepository {
     this.orders = structuredClone([...seed]);
   }
 
-  listByTenant(tenantId: string): Order[] {
+  async listByTenant(tenantId: string): Promise<Order[]> {
     return this.orders.filter((o) => o.tenantId === tenantId);
   }
 
-  findByCode(tenantId: string, code: string): Order | null {
+  async findByCode(tenantId: string, code: string): Promise<Order | null> {
     return this.orders.find((o) => o.tenantId === tenantId && o.code === code) ?? null;
   }
 
   /** Cadastros novos entram no topo, como a lista exibe. */
-  add(order: Order): void {
+  async add(order: Order): Promise<void> {
     this.orders = [order, ...this.orders];
   }
 
-  update(order: Order): void {
+  async update(order: Order): Promise<void> {
     this.orders = this.orders.map((o) =>
       o.tenantId === order.tenantId && o.code === order.code ? order : o,
     );
   }
 
-  remove(tenantId: string, code: string): boolean {
+  async remove(tenantId: string, code: string): Promise<boolean> {
     const before = this.orders.length;
     this.orders = this.orders.filter((o) => !(o.tenantId === tenantId && o.code === code));
     return this.orders.length < before;

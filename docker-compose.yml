@@ -1,0 +1,27 @@
+# Banco de dados da API (C2: "Banco de Dados — PostgreSQL").
+#
+#   npm run db:up     sobe o PostgreSQL e espera ele ficar pronto
+#   npm run db:psql   abre o psql dentro do container
+#   npm run db:down   para o container (os dados ficam no volume)
+#
+# Usuario e senha fixos servem so para desenvolvimento local.
+services:
+  postgres:
+    image: postgres:16.4-alpine
+    container_name: unirastro-postgres
+    environment:
+      POSTGRES_DB: unirastro
+      POSTGRES_USER: unirastro
+      POSTGRES_PASSWORD: unirastro
+    ports:
+      - "5432:5432"
+    volumes:
+      - unirastro-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unirastro -d unirastro"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  unirastro-pgdata:

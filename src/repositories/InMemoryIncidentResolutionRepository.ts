@@ -9,15 +9,16 @@ export class InMemoryIncidentResolutionRepository implements IIncidentResolution
     seed.forEach(({ tenantId, id }) => this.resolved.add(key(tenantId, id)));
   }
 
-  isResolved(tenantId: string, id: string): boolean {
-    return this.resolved.has(key(tenantId, id));
+  async listResolved(tenantId: string): Promise<string[]> {
+    const prefix = `${tenantId}|`;
+    return [...this.resolved].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
   }
 
-  markResolved(tenantId: string, id: string): void {
+  async markResolved(tenantId: string, id: string): Promise<void> {
     this.resolved.add(key(tenantId, id));
   }
 
-  reopen(tenantId: string, id: string): void {
+  async reopen(tenantId: string, id: string): Promise<void> {
     this.resolved.delete(key(tenantId, id));
   }
 }

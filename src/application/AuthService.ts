@@ -16,27 +16,27 @@ export class AuthService {
     this.users = users;
   }
 
-  login(email: string, password: string): Result<Session> {
+  async login(email: string, password: string): Promise<Result<Session>> {
     const normalized = (email ?? '').trim().toLowerCase();
 
     if (!normalized || !password) {
       return failure('invalid', 'Informe e-mail e senha.', ['E-mail e senha são obrigatórios.']);
     }
 
-    const user = this.users.findByEmail(normalized);
+    const user = await this.users.authenticate(normalized, password);
 
     // Mensagem unica para usuario inexistente e senha errada: nao vale entregar a um
     // desconhecido a informacao de quais e-mails existem na base.
-    if (!user || user.password !== password) {
+    if (!user) {
       return failure('unauthorized', 'Credenciais inválidas.', ['E-mail ou senha incorretos.']);
     }
 
-    const session = this.toSession(user);
+    const session = await this.toSession(user);
     return success(session, `Bem-vindo, ${session.name.split(' ')[0]}.`);
   }
 
-  private toSession(user: User): Session {
-    const tenant = this.users.findTenant(user.tenantId);
+  private async toSession(user: User): Promise<Session> {
+    const tenant = await this.users.findTenant(user.tenantId);
     return {
       id: user.id,
       name: user.name,

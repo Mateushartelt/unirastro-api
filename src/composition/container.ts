@@ -47,7 +47,23 @@ import { InMemorySystemIncidentRepository } from '../repositories/InMemorySystem
 import { InMemoryTriggerRepository } from '../repositories/InMemoryTriggerRepository';
 import { InMemoryUserDirectory } from '../repositories/InMemoryUserDirectory';
 import { InMemoryWorkerMonitor } from '../repositories/InMemoryWorkerMonitor';
-import type { IAlertPublisher, ICarrierTrackingGateway, IOrderRepository } from '../repositories/ports';
+import type {
+  IAlertPublisher,
+  ICarrierTrackingGateway,
+  IIncidentResolutionRepository,
+  IOrderRepository,
+  ISystemIncidentRepository,
+  ITriggerRepository,
+  IUserDirectory,
+} from '../repositories/ports';
+import { openPostgres, seedPostgres } from '../repositories/postgres/database';
+import { PostgresOrderRepository } from '../repositories/postgres/PostgresOrderRepository';
+import {
+  PostgresIncidentResolutionRepository,
+  PostgresSystemIncidentRepository,
+  PostgresTriggerRepository,
+  PostgresUserDirectory,
+} from '../repositories/postgres/PostgresRepositories';
 import { openDatabase } from '../repositories/sqlite/database';
 import { SqliteOrderRepository } from '../repositories/sqlite/SqliteOrderRepository';
 
@@ -63,11 +79,16 @@ export interface BackendOptions {
   tokenSecret: string;
   /** Permite aos testes observar os alertas publicados. */
   alerts?: IAlertPublisher;
-  /** Arquivo SQLite das encomendas. Sem ele, as encomendas ficam so em memoria. */
+  /**
+   * PostgreSQL (C2: "Banco de Dados"): todos os dados no banco. E o modo do `npm run dev`.
+   * Tem prioridade sobre `databaseFile`.
+   */
+  databaseUrl?: string;
+  /** Arquivo SQLite so das encomendas (modo antigo). Sem banco nenhum, tudo fica em memoria. */
   databaseFile?: string;
   /**
-   * 'real' consulta o Melhor Rastreio para os codigos cadastrados (os de demonstracao seguem
-   * simulados). O padrao e 'simulado', para os testes nao dependerem de rede.
+   * 'real' rastreia na transportadora de verdade os codigos cadastrados (os de demonstracao
+   * seguem simulados). O padrao e 'simulado', para os testes nao dependerem de rede.
    */
   carriers?: 'real' | 'simulado';
 }
@@ -113,22 +134,69 @@ function createInfrastructureSeed(mode: BackendOptions['carriers']) {
   return { systemIncidents: MOCK_SYSTEM_INCIDENTS, queueSize: 128 };
 }
 
-function createRepositories(options: BackendOptions) {
-  const { systemIncidents, queueSize } = createInfrastructureSeed(options.carriers);
+/** O que os servicos recebem, venha da memoria, do SQLite ou do PostgreSQL. */
+interface DataRepositories {
+  orders: IOrderRepository;
+  triggers: ITriggerRepository;
+  systemIncidents: ISystemIncidentRepository;
+  resolutions: IIncidentResolutionRepository;
+  users: IUserDirectory;
+  close: () => Promise<void>;
+}
+
+/** Todos os dados no PostgreSQL. Empresas, usuarios e gatilhos entram na primeira execucao. */
+async function createPostgresRepositories(url: string, options: BackendOptions): Promise<DataRepositories> {
+  const pool = await openPostgres(url);
+  const { systemIncidents } = createInfrastructureSeed(options.carriers);
+  await seedPostgres(pool, {
+    tenants: MOCK_TENANTS,
+    users: MOCK_USERS,
+    triggers: MOCK_TRIGGERS,
+    orders: options.carriers === 'real' ? [] : MOCK_ORDERS,
+    systemIncidents,
+  });
+
+  return {
+    orders: new PostgresOrderRepository(pool),
+    triggers: new PostgresTriggerRepository(pool),
+    systemIncidents: new PostgresSystemIncidentRepository(pool),
+    resolutions: new PostgresIncidentResolutionRepository(pool),
+    users: new PostgresUserDirectory(pool),
+    close: () => pool.end(),
+  };
+}
+
+/** Sem PostgreSQL: encomendas em SQLite (se houver arquivo) ou em memoria, o resto em memoria. */
+function createLocalRepositories(options: BackendOptions): DataRepositories {
+  const { systemIncidents } = createInfrastructureSeed(options.carriers);
 
   return {
     orders: createOrderRepository(options.databaseFile),
     triggers: new InMemoryTriggerRepository(MOCK_TRIGGERS),
     systemIncidents: new InMemorySystemIncidentRepository(systemIncidents),
     resolutions: new InMemoryIncidentResolutionRepository(systemIncidents.filter((i) => i.resolved)),
-    workers: new InMemoryWorkerMonitor({ lastSyncAt: new Date(), queueSize }),
     users: new InMemoryUserDirectory(MOCK_USERS, MOCK_TENANTS),
+    close: async () => {},
   };
 }
 
-function createServices(options: BackendOptions) {
+async function createRepositories(options: BackendOptions) {
+  const data = options.databaseUrl
+    ? await createPostgresRepositories(options.databaseUrl, options)
+    : createLocalRepositories(options);
+  const { queueSize } = createInfrastructureSeed(options.carriers);
+
+  return {
+    ...data,
+    workers: new InMemoryWorkerMonitor({ lastSyncAt: new Date(), queueSize }),
+    // As contas de teste exibidas no login sao texto da tela, nao dado do banco.
+    demoAccounts: new InMemoryUserDirectory(MOCK_USERS, MOCK_TENANTS),
+  };
+}
+
+async function createServices(options: BackendOptions) {
   const domain = createDomain();
-  const repos = createRepositories(options);
+  const repos = await createRepositories(options);
 
   const orders = new OrdersService({
     ...domain,
@@ -150,13 +218,14 @@ function createServices(options: BackendOptions) {
   return { repos, orders, incidents };
 }
 
-export function createBackend(options: BackendOptions) {
-  const { repos, orders, incidents } = createServices(options);
+/** Monta a API. Assincrono porque abrir o banco e criar as tabelas leva uma ida a rede. */
+export async function createBackend(options: BackendOptions) {
+  const { repos, orders, incidents } = await createServices(options);
   const signer = new TokenSigner(options.tokenSecret);
 
-  return createApp(
+  const app = createApp(
     {
-      auth: new AuthController(new AuthService(repos.users), signer, repos.users),
+      auth: new AuthController(new AuthService(repos.users), signer, repos.demoAccounts),
       orders: new OrdersController(orders),
       incidents: new IncidentsController(incidents),
       triggers: new TriggersController(new TriggersService(repos.triggers)),
@@ -164,4 +233,6 @@ export function createBackend(options: BackendOptions) {
     },
     signer,
   );
+
+  return { app, close: repos.close };
 }

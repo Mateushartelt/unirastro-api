@@ -4,16 +4,23 @@ API do UNIRASTRO, SaaS multi-tenant de rastreamento proativo de encomendas. Aten
 [Aplicação Web](https://github.com/Mateushartelt/unirastro) (React/Vite), que fala com ela por
 REST/JSON.
 
-Node.js 22 + Express 5 + TypeScript. As encomendas ficam num banco SQLite (`data/unirastro.db`, criado e semeado
-na primeira execução; `DATABASE_FILE` muda o caminho). Os demais dados ficam em memória, semeados
-com os mesmos dados de demonstração do painel; PostgreSQL, fila, cache e worker são a próxima etapa.
+Node.js 22 + Express 5 + TypeScript + **PostgreSQL 16** (no Docker). Empresas, usuários,
+encomendas, linha do tempo, gatilhos e incidentes ficam no banco; fila, cache e worker são a
+próxima etapa.
 
 ## Como rodar
 
+Precisa de Node 22 e Docker.
+
 ```bash
 npm install
+npm run db:up      # sobe o PostgreSQL no Docker e espera ele ficar pronto
 npm run dev        # http://localhost:3333/api (porta em API_PORT)
 ```
+
+Na primeira execução a API cria as tabelas (`db/schema.sql`) e grava as empresas, os usuários
+(senha em hash) e os gatilhos. Se o PostgreSQL não estiver no ar, ela para com uma mensagem
+dizendo para rodar `npm run db:up`.
 
 Para usar com o painel, suba a Aplicação Web com `VITE_API_URL=/api` (o Vite encaminha `/api`
 para a porta 3333). As contas de demonstração estão em `GET /api/demo-accounts`.
@@ -22,6 +29,7 @@ para a porta 3333). As contas de demonstração estão em `GET /api/demo-account
 npm test                  # todos os testes (node:test)
 npm run test:unit         # regras de negócio, sem HTTP nem banco
 npm run test:integration  # SQLite real + requisições HTTP
+npm run test:postgres     # PostgreSQL real (precisa de npm run db:up; usa o banco unirastro_test)
 npm run typecheck
 npm run arch       # falha se algum import furar as camadas do C3
 ```
@@ -30,7 +38,35 @@ npm run arch       # falha se algum import furar as camadas do C3
 | --- | --- | --- |
 | `API_PORT` | `3333` | porta da API |
 | `TOKEN_SECRET` | `unirastro-dev-secret` | segredo HMAC dos tokens; obrigatório trocar fora do desenvolvimento |
+| `DATABASE` | `postgres` | `postgres`, `sqlite` (só encomendas, em `data/unirastro.db`) ou `memoria` |
+| `DATABASE_URL` | `postgres://unirastro:unirastro@localhost:5432/unirastro` | conexão com o PostgreSQL do `docker-compose.yml` |
 | `CARRIER_GATEWAY` | `real` | `real` rastreia os códigos cadastrados na transportadora de verdade; `simulado` usa só a transportadora simulada |
+
+## Banco de dados
+
+PostgreSQL 16 no Docker (`docker-compose.yml`), com os dados num volume: parar o container não
+apaga nada. O esquema está em [`db/schema.sql`](db/schema.sql) e é aplicado pela API a cada
+inicialização (todo comando é `IF NOT EXISTS`).
+
+| Tabela | O que guarda |
+| --- | --- |
+| `tenants` | as empresas clientes (multi-tenant, RF10) |
+| `users` | contas, papel e **hash scrypt da senha** (a senha nunca é gravada) |
+| `orders` | encomendas (RF01); o código é único por empresa |
+| `tracking_events` | a linha do tempo (RF03), um evento da transportadora por linha; sai junto com a encomenda |
+| `notification_triggers` | gatilhos de notificação (RF05) |
+| `incident_resolutions` | incidentes marcados como resolvidos (RF06) |
+| `system_incidents` | incidentes de infraestrutura (vazia no modo real) |
+
+```bash
+npm run db:psql            # abre o psql no container (ex.: \dt, SELECT * FROM orders;)
+npm run db:down            # para o container
+npm run db:migrar-sqlite   # copia as encomendas do SQLite antigo (data/unirastro.db) para o PostgreSQL
+```
+
+Os repositórios do PostgreSQL (`src/repositories/postgres/`) implementam as mesmas portas de
+`ports.ts` que os de memória e SQLite. Trocar de banco foi uma mudança no composition root;
+os serviços só passaram a esperar (`await`) as portas, que ficaram assíncronas.
 
 ## Rastreio real
 
@@ -97,12 +133,13 @@ src/
   http/           app Express, envelope, token JWT (HS256), authenticate/authorize
   controllers/    traduzem HTTP <-> caso de uso; nenhuma regra de negócio
   application/    serviços de aplicação: só orquestram domínio + portas
-  repositories/   ports.ts (interfaces) + repositórios em memória e SQLite (sqlite/)
+  repositories/   ports.ts (interfaces) + repositórios PostgreSQL (postgres/), SQLite (sqlite/) e em memória
   integrations/   transportadora simulada, publicador de alertas
   composition/    composition root: o único lugar que instancia classes concretas
   domain/         regras puras: anomalias, transportadoras, cadastro, incidentes, permissões
   types/          modelo de domínio
-  seed/           dados de demonstração
+  seed/           empresas, usuários e gatilhos iniciais + dados de demonstração
+db/schema.sql     tabelas do PostgreSQL
 ```
 
 O domínio é o mesmo conjunto de regras da Aplicação Web: o painel mostra e a API aplica as
